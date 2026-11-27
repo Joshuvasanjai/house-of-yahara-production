@@ -26,7 +26,7 @@ export function Footer() {
   };
 
   return (
-    <footer className="bg-primary text-foreground pt-20 pb-10">
+    <footer className="bg-footer text-footer-text pt-20 pb-10">
       <div className="container-lux">
         {/* Newsletter */}
         {settings.footer.newsletterEnabled && (

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Minus, Heart, ShoppingBag, ChevronLeft, ChevronRight, X, Truck, RotateCcw, Shield, Check } from 'lucide-react';
-import { fetchProductBySlug, fetchRelatedProducts, getPrimaryImage } from '@/services/products';
+import { fetchProductBySlug, fetchRelatedProducts } from '@/services/products';
 import { ProductCard } from '@/components/products/ProductCard';
 import { useCart } from '@/contexts/CartContext';
 import { useWishlist } from '@/contexts/WishlistContext';
@@ -16,6 +16,7 @@ export function ProductPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [selectedImage, setSelectedImage] = useState(0);
+  const [imageError, setImageError] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
   const { addToCart } = useCart();
@@ -45,6 +46,10 @@ export function ProductPage() {
         setLoading(false);
       });
   }, [slug]);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [selectedImage, slug]);
 
   if (loading) {
     return (
@@ -111,13 +116,23 @@ export function ProductPage() {
               className="relative aspect-[4/5] overflow-hidden bg-background cursor-zoom-in"
               onClick={() => setFullscreen(true)}
             >
-              {images[selectedImage] && (
+              {images[selectedImage] && !imageError ? (
                 <img
                   src={images[selectedImage].image_url}
                   alt={images[selectedImage].alt_text ?? product.name}
+                  width={1200}
+                  height={1500}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
+                  onError={() => setImageError(true)}
                   className="w-full h-full object-cover"
                 />
-              )}
+              ) : images[selectedImage] ? (
+                <div role="img" aria-label={`${product.name} image unavailable`} className="flex h-full w-full items-center justify-center bg-background text-sm text-muted">
+                  Image unavailable
+                </div>
+              ) : null}
             </motion.div>
 
             {images.length > 1 && (
@@ -303,16 +318,21 @@ export function ProductPage() {
             >
               <ChevronLeft size={32} strokeWidth={1.5} />
             </button>
-            <motion.img
-              key={selectedImage}
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.3 }}
-              src={images[selectedImage].image_url}
-              alt=""
-              className="max-h-[85vh] max-w-[90vw] object-contain"
-              onClick={(e) => e.stopPropagation()}
-            />
+            {!imageError ? (
+              <motion.img
+                key={selectedImage}
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.3 }}
+                src={images[selectedImage].image_url}
+                alt=""
+                className="max-h-[85vh] max-w-[90vw] object-contain"
+                onError={() => setImageError(true)}
+                onClick={(e) => e.stopPropagation()}
+              />
+            ) : (
+              <p className="text-sm text-foreground">Image unavailable</p>
+            )}
             <button
               onClick={(e) => {
                 e.stopPropagation();

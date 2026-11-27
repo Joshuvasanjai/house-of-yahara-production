@@ -181,6 +181,9 @@ export type SiteSettings = {
     philosophyText: string;
     philosophyImage: string;
     cinematicImage: string;
+    promotionalBannerImage: string;
+    promotionalBannerTitle: string;
+    promotionalBannerLink: string;
     newsletterTitle: string;
     newsletterText: string;
   };
@@ -218,6 +221,12 @@ export type SiteSettings = {
     muted: string;
     border: string;
   };
+  themeManagement: {
+    defaultTheme: 'light' | 'dark' | 'system';
+    darkModeEnabled: boolean;
+    light: ThemePalette;
+    dark: ThemePalette;
+  };
 
   contact: {
     email: string;
@@ -243,4 +252,18 @@ export type SiteSettings = {
     description: string;
     socialImage: string;
   };
+};
+
+export type ThemePalette = {
+  background: string;
+  secondaryBackground: string;
+  cardBackground: string;
+  text: string;
+  heading: string;
+  buttonBackground: string;
+  buttonText: string;
+  border: string;
+  accent: string;
+  navigationBackground: string;
+  footerBackground: string;
 };

@@ -14,6 +14,8 @@ import {
   Home,
   LogOut,
   Menu,
+  Images,
+  Palette,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -56,6 +58,16 @@ const NAV_ITEMS = [
     icon: Settings,
   },
   {
+    label: "IMAGE MANAGEMENT",
+    path: "/admin/images",
+    icon: Images,
+  },
+  {
+    label: "THEME MANAGEMENT",
+    path: "/admin/theme",
+    icon: Palette,
+  },
+  {
     label: "Contact",
     path: "/admin/contact",
     icon: Mail,
@@ -79,7 +91,7 @@ export function AdminLayout({
     useState(false);
 
   return (
-    <div className="flex min-h-screen bg-[#f5f5f0]">
+    <div className="flex min-h-screen bg-background text-primary">
       {/* =====================================================
           SIDEBAR
       ===================================================== */}

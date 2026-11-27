@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Check, Save } from 'lucide-react';
-import { useSiteSettings } from '@/contexts/SiteSettingsContext';
+import { AlertCircle, Check, Download, Save, Upload } from 'lucide-react';
+import { deepMerge, useSiteSettings } from '@/contexts/SiteSettingsContext';
 import { saveSettings } from '@/services/settings';
 import type { SiteSettings } from '@/types';
+import { ImageUploader } from '@/components/ImageUploader';
 
 type Tab =
   | 'branding'
@@ -13,7 +14,8 @@ type Tab =
   | 'contact'
   | 'social'
   | 'footer'
-  | 'seo';
+  | 'seo'
+  | 'backup';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'branding', label: 'Branding' },
@@ -25,6 +27,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'social', label: 'Social' },
   { key: 'footer', label: 'Footer' },
   { key: 'seo', label: 'SEO' },
+  { key: 'backup', label: 'Backup' },
 ];
 
 export function AdminSettings() {
@@ -33,6 +36,7 @@ export function AdminSettings() {
   const [form, setForm] = useState<SiteSettings>(contextSettings);
   const [tab, setTab] = useState<Tab>('branding');
   const [saving, setSaving] = useState(false);
+  const [activeImageUploads, setActiveImageUploads] = useState(0);
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>(
     'idle'
   );
@@ -109,11 +113,41 @@ export function AdminSettings() {
   };
 
   const handleSave = async () => {
+    if (activeImageUploads > 0) {
+      setStatus('error');
+      setErrorMsg('Wait for the image upload or URL check to finish before saving.');
+      return;
+    }
     setSaving(true);
     setStatus('idle');
     setErrorMsg('');
 
-    const { error } = await saveSettings(form);
+    const settingsToSave: SiteSettings = tab === 'theme'
+      ? {
+          ...form,
+          themeManagement: {
+            ...form.themeManagement,
+            light: {
+              ...form.themeManagement.light,
+              background: form.theme.background,
+              secondaryBackground: form.theme.secondary,
+              text: form.theme.primary,
+              heading: form.theme.primary,
+              buttonBackground: form.theme.primary,
+              buttonText: form.theme.foreground,
+              border: form.theme.border,
+              accent: form.theme.accent,
+              navigationBackground: form.theme.background,
+              footerBackground: form.theme.primary,
+            },
+            dark: {
+              ...form.themeManagement.dark,
+              background: form.theme.backgroundDark,
+            },
+          },
+        }
+      : form;
+    const { error } = await saveSettings(settingsToSave);
 
     if (error) {
       setStatus('error');
@@ -122,7 +156,13 @@ export function AdminSettings() {
       return;
     }
 
-    await refresh();
+    const refreshed = await refresh();
+    if (!refreshed) {
+      setStatus('error');
+      setErrorMsg('Settings were saved, but the latest version could not be reloaded.');
+      setSaving(false);
+      return;
+    }
 
     setStatus('success');
     setSaving(false);
@@ -130,6 +170,41 @@ export function AdminSettings() {
     setTimeout(() => {
       setStatus('idle');
     }, 3000);
+  };
+
+  const exportBackup = () => {
+    const backup = {
+      exportedAt: new Date().toISOString(),
+      settings: form,
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `house-of-yahara-settings-${new Date().toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importBackup = async (file: File) => {
+    try {
+      const parsed = JSON.parse(await file.text()) as {
+        settings?: Partial<SiteSettings>;
+      };
+      if (!parsed.settings || typeof parsed.settings !== 'object') {
+        throw new Error('This file does not contain a valid Yahara settings backup.');
+      }
+      if (!window.confirm('Replace the current settings with this backup? You can save or discard the preview afterward.')) {
+        return;
+      }
+      setForm(deepMerge(contextSettings, parsed.settings));
+      setStatus('idle');
+    } catch (error) {
+      setStatus('error');
+      setErrorMsg(error instanceof Error ? error.message : 'Failed to read the backup file.');
+    }
   };
 
   const inputClass =
@@ -165,11 +240,11 @@ export function AdminSettings() {
 
           <button
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || activeImageUploads > 0}
             className="flex items-center gap-2 bg-gray-900 text-white px-4 py-2 text-sm hover:bg-gray-700 disabled:opacity-50"
           >
             <Save size={16} />
-            {saving ? 'Saving...' : 'Save Changes'}
+            {saving ? 'Saving...' : activeImageUploads > 0 ? 'Wait for image check...' : 'Save Changes'}
           </button>
         </div>
       </div>
@@ -250,14 +325,12 @@ export function AdminSettings() {
               <label className={labelClass}>
                 Hero Image URL
               </label>
-
-              <input
-                type="text"
+              <ImageUploader
                 value={form.hero.image}
-                onChange={(e) =>
-                  update('hero', 'image', e.target.value)
-                }
-                className={inputClass}
+                onChange={(url) => update('hero', 'image', url)}
+                category="homepage-hero"
+                compact
+                onUploadingChange={(uploading) => setActiveImageUploads((count) => Math.max(0, count + (uploading ? 1 : -1)))}
               />
             </div>
 
@@ -558,18 +631,12 @@ export function AdminSettings() {
               <label className={labelClass}>
                 Philosophy Image URL
               </label>
-
-              <input
-                type="text"
+              <ImageUploader
                 value={form.homepage.philosophyImage}
-                onChange={(e) =>
-                  update(
-                    'homepage',
-                    'philosophyImage',
-                    e.target.value
-                  )
-                }
-                className={inputClass}
+                onChange={(url) => update('homepage', 'philosophyImage', url)}
+                category="about-images"
+                compact
+                onUploadingChange={(uploading) => setActiveImageUploads((count) => Math.max(0, count + (uploading ? 1 : -1)))}
               />
             </div>
 
@@ -578,16 +645,42 @@ export function AdminSettings() {
                 Cinematic Image URL
               </label>
 
+              <ImageUploader
+                value={form.homepage.cinematicImage}
+                onChange={(url) => update('homepage', 'cinematicImage', url)}
+                category="gallery-images"
+                compact
+                onUploadingChange={(uploading) => setActiveImageUploads((count) => Math.max(0, count + (uploading ? 1 : -1)))}
+              />
+            </div>
+
+            <div>
+              <ImageUploader
+                value={form.homepage.promotionalBannerImage}
+                onChange={(url) => update('homepage', 'promotionalBannerImage', url)}
+                label="Promotional banner image"
+                category="promotional-banners"
+                compact
+                onUploadingChange={(uploading) => setActiveImageUploads((count) => Math.max(0, count + (uploading ? 1 : -1)))}
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>Promotional banner title</label>
               <input
                 type="text"
-                value={form.homepage.cinematicImage}
-                onChange={(e) =>
-                  update(
-                    'homepage',
-                    'cinematicImage',
-                    e.target.value
-                  )
-                }
+                value={form.homepage.promotionalBannerTitle}
+                onChange={(event) => update('homepage', 'promotionalBannerTitle', event.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className={labelClass}>Promotional banner link</label>
+              <input
+                type="text"
+                value={form.homepage.promotionalBannerLink}
+                onChange={(event) => update('homepage', 'promotionalBannerLink', event.target.value)}
                 className={inputClass}
               />
             </div>
@@ -656,15 +749,12 @@ export function AdminSettings() {
                   <label className={labelClass}>
                     Hero Image URL
                   </label>
-
-                  <input
-                    type="text"
+                  <ImageUploader
                     value={form.about.heroImage}
-                    onChange={(e) =>
-                      updateAbout('heroImage', e.target.value)
-                    }
-                    className={inputClass}
-                    placeholder="https://..."
+                    onChange={(url) => updateAbout('heroImage', url)}
+                    category="about-images"
+                    compact
+                    onUploadingChange={(uploading) => setActiveImageUploads((count) => Math.max(0, count + (uploading ? 1 : -1)))}
                   />
                 </div>
 
@@ -796,18 +886,12 @@ export function AdminSettings() {
                   <label className={labelClass}>
                     Philosophy Image URL
                   </label>
-
-                  <input
-                    type="text"
+                  <ImageUploader
                     value={form.about.philosophyImage}
-                    onChange={(e) =>
-                      updateAbout(
-                        'philosophyImage',
-                        e.target.value
-                      )
-                    }
-                    className={inputClass}
-                    placeholder="https://..."
+                    onChange={(url) => updateAbout('philosophyImage', url)}
+                    category="about-images"
+                    compact
+                    onUploadingChange={(uploading) => setActiveImageUploads((count) => Math.max(0, count + (uploading ? 1 : -1)))}
                   />
                 </div>
               </div>
@@ -965,14 +1049,14 @@ export function AdminSettings() {
         {tab === 'theme' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {[
-              { key: 'primary', label: 'Primary' },
-              { key: 'secondary', label: 'Secondary' },
-              { key: 'accent', label: 'Accent' },
-              { key: 'background', label: 'Background' },
-              { key: 'backgroundDark', label: 'Background Dark' },
-              { key: 'foreground', label: 'Foreground' },
-              { key: 'muted', label: 'Muted' },
-              { key: 'border', label: 'Border' },
+              { key: 'primary' as const, label: 'Primary' },
+              { key: 'secondary' as const, label: 'Secondary' },
+              { key: 'accent' as const, label: 'Accent' },
+              { key: 'background' as const, label: 'Background' },
+              { key: 'backgroundDark' as const, label: 'Background Dark' },
+              { key: 'foreground' as const, label: 'Foreground' },
+              { key: 'muted' as const, label: 'Muted' },
+              { key: 'border' as const, label: 'Border' },
             ].map(({ key, label }) => (
               <div key={key}>
                 <label className={labelClass}>
@@ -1260,21 +1344,47 @@ export function AdminSettings() {
               <label className={labelClass}>
                 Social Sharing Image URL
               </label>
-
-              <input
-                type="text"
+              <ImageUploader
                 value={form.seo.socialImage}
-                onChange={(e) =>
-                  update(
-                    'seo',
-                    'socialImage',
-                    e.target.value
-                  )
-                }
-                className={inputClass}
+                onChange={(url) => update('seo', 'socialImage', url)}
+                category="other-website"
+                compact
+                onUploadingChange={(uploading) => setActiveImageUploads((count) => Math.max(0, count + (uploading ? 1 : -1)))}
               />
             </div>
           </>
+        )}
+
+        {/* BACKUP */}
+        {tab === 'backup' && (
+          <div className="max-w-xl space-y-4">
+            <p className="text-sm text-gray-600">
+              Export configurable website settings as JSON, or preview and restore a previously exported file.
+              Passwords and API secrets are not included.
+            </p>
+            <button
+              type="button"
+              onClick={exportBackup}
+              className="inline-flex items-center gap-2 border border-gray-300 px-4 py-3 text-sm hover:border-gray-900"
+            >
+              <Download size={16} />
+              Export settings backup
+            </button>
+            <label className="flex items-center gap-2 border border-gray-300 px-4 py-3 text-sm cursor-pointer hover:border-gray-900">
+              <Upload size={16} />
+              Import settings backup
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void importBackup(file);
+                  event.target.value = '';
+                }}
+              />
+            </label>
+          </div>
         )}
       </div>
     </div>

@@ -3,11 +3,13 @@ import {
   useContext,
   useEffect,
   useState,
+  useRef,
   useCallback,
   type ReactNode,
 } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { SiteSettings } from '@/types';
+import { DEFAULT_THEME_MANAGEMENT } from '@/lib/themeConfig';
 
 const DEFAULT_SETTINGS: SiteSettings = {
   brand: {
@@ -46,6 +48,9 @@ const DEFAULT_SETTINGS: SiteSettings = {
       'We believe that a home is not assembled — it is composed.',
     philosophyImage: '',
     cinematicImage: '',
+    promotionalBannerImage: '',
+    promotionalBannerTitle: '',
+    promotionalBannerLink: '/shop',
     newsletterTitle: 'STAY INSPIRED',
     newsletterText: 'Join the House of Yahara journal.',
   },
@@ -95,6 +100,7 @@ const DEFAULT_SETTINGS: SiteSettings = {
     muted: '#77736C',
     border: '#A99B89',
   },
+  themeManagement: DEFAULT_THEME_MANAGEMENT,
 
   contact: {
     email: 'hello@houseofyahara.com',
@@ -127,23 +133,41 @@ const DEFAULT_SETTINGS: SiteSettings = {
 type SiteSettingsContextValue = {
   settings: SiteSettings;
   loading: boolean;
-  refresh: () => Promise<void>;
+  initialized: boolean;
+  error: string | null;
+  heroImageAvailable: boolean;
+  heroImageLoading: boolean;
+  refresh: () => Promise<boolean>;
 };
 
 const SiteSettingsContext =
   createContext<SiteSettingsContextValue | undefined>(undefined);
 
-function applyThemeColors(theme: SiteSettings['theme']) {
-  const root = document.documentElement;
+function preloadHeroImage(url: string, onLoad: (available: boolean) => void) {
+  const image = new Image();
+  let settled = false;
+  let timedOut = false;
+  const timeout = window.setTimeout(() => {
+    timedOut = true;
+    settled = true;
+    onLoad(false);
+  }, 8000);
+  const finish = (available: boolean) => {
+    if (settled) {
+      if (timedOut && available) onLoad(true);
+      return;
+    }
+    settled = true;
+    window.clearTimeout(timeout);
+    onLoad(available);
+  };
 
-  root.style.setProperty('--color-background', theme.background);
-  root.style.setProperty('--color-background-dark', theme.backgroundDark);
-  root.style.setProperty('--color-foreground', theme.foreground);
-  root.style.setProperty('--color-primary', theme.primary);
-  root.style.setProperty('--color-secondary', theme.secondary);
-  root.style.setProperty('--color-accent', theme.accent);
-  root.style.setProperty('--color-muted', theme.muted);
-  root.style.setProperty('--color-border', theme.border);
+  image.onload = () => finish(image.naturalWidth > 0 && image.naturalHeight > 0);
+  image.onerror = () => finish(false);
+  image.src = url;
+  if (image.complete) {
+    finish(image.naturalWidth > 0 && image.naturalHeight > 0);
+  }
 }
 
 export function SiteSettingsProvider({
@@ -153,33 +177,87 @@ export function SiteSettingsProvider({
 }) {
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
+  const [initialized, setInitialized] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [heroImageAvailable, setHeroImageAvailable] = useState(false);
+  const [heroImageLoading, setHeroImageLoading] = useState(false);
+  const initializedRef = useRef(false);
+  const refreshPromiseRef = useRef<Promise<boolean> | null>(null);
+  const activeHeroImageUrl = useRef('');
 
-  const refresh = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('website_settings')
-      .select('settings')
-      .eq('id', 1)
-      .maybeSingle();
+  const refresh = useCallback(() => {
+    if (refreshPromiseRef.current) return refreshPromiseRef.current;
 
-    if (error) {
-      console.error('Error loading settings:', error);
-      setLoading(false);
-      return;
-    }
+    const request = (async () => {
+      setError(null);
+      if (!initializedRef.current) setLoading(true);
+      const settingsController = new AbortController();
+      let settingsTimedOut = false;
+      const settingsTimeout = window.setTimeout(() => {
+        settingsTimedOut = true;
+        settingsController.abort();
+      }, 20000);
 
-    if (data?.settings) {
-      const merged = deepMerge(
-        DEFAULT_SETTINGS,
-        data.settings as Partial<SiteSettings>
-      );
+      try {
+        const { data, error: settingsError } = await supabase
+          .from('website_settings')
+          .select('settings')
+          .eq('id', 1)
+          .abortSignal(settingsController.signal)
+          .maybeSingle();
+        window.clearTimeout(settingsTimeout);
+        if (settingsTimedOut) {
+          throw new Error('Loading the saved website settings timed out. Please check your connection and retry.');
+        }
+        if (settingsError) throw settingsError;
+        if (!data?.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) {
+          throw new Error('No valid saved website settings were found.');
+        }
 
-      setSettings(merged);
-      applyThemeColors(merged.theme);
-    } else {
-      applyThemeColors(DEFAULT_SETTINGS.theme);
-    }
+        const nextSettings = deepMerge(
+          DEFAULT_SETTINGS,
+          data.settings as Partial<SiteSettings>
+        );
+        const heroUrl = nextSettings.hero.image;
+        activeHeroImageUrl.current = heroUrl;
+        setSettings(nextSettings);
+        setHeroImageAvailable(Boolean(nextSettings.hero.video));
+        setHeroImageLoading(Boolean(heroUrl && !nextSettings.hero.video));
+        initializedRef.current = true;
+        setInitialized(true);
 
-    setLoading(false);
+        if (nextSettings.hero.video || !heroUrl) {
+          setHeroImageLoading(false);
+        } else {
+          preloadHeroImage(heroUrl, (available) => {
+            if (activeHeroImageUrl.current !== heroUrl) return;
+            setHeroImageAvailable(available);
+            setHeroImageLoading(false);
+          });
+        }
+        return true;
+      } catch (loadError) {
+        window.clearTimeout(settingsTimeout);
+        const message = settingsTimedOut
+          ? 'Loading the saved website settings timed out. Please check your connection and retry.'
+          : loadError instanceof Error
+            ? loadError.message
+            : 'Could not load the saved website settings.';
+        console.error('Error loading settings:', loadError);
+        setError(message);
+        return false;
+      } finally {
+        setLoading(false);
+      }
+    })();
+
+    refreshPromiseRef.current = request;
+    void request.then(() => {
+      if (refreshPromiseRef.current === request) refreshPromiseRef.current = null;
+    }, () => {
+      if (refreshPromiseRef.current === request) refreshPromiseRef.current = null;
+    });
+    return request;
   }, []);
 
   useEffect(() => {
@@ -187,13 +265,21 @@ export function SiteSettingsProvider({
   }, [refresh]);
 
   return (
-    <SiteSettingsContext.Provider value={{ settings, loading, refresh }}>
+    <SiteSettingsContext.Provider value={{
+      settings,
+      loading,
+      initialized,
+      error,
+      heroImageAvailable,
+      heroImageLoading,
+      refresh,
+    }}>
       {children}
     </SiteSettingsContext.Provider>
   );
 }
 
-function deepMerge<T>(base: T, override: Partial<T>): T {
+export function deepMerge<T>(base: T, override: Partial<T>): T {
   if (typeof base !== 'object' || base === null) {
     return (override ?? base) as T;
   }

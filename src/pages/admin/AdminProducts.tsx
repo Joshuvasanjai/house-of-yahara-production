@@ -3,6 +3,7 @@ import { Plus, Edit2, Trash2, Eye, EyeOff, Star } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { formatPrice, slugify } from '@/utils/format';
 import type { Product, Category } from '@/types';
+import { ImageUploader } from '@/components/ImageUploader';
 
 export function AdminProducts() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -140,17 +141,24 @@ function ProductForm({ product, categories, onClose, onSaved }: {
     dimensions: product?.dimensions ?? '',
     care_instructions: product?.care_instructions ?? '',
   });
-  const [imageUrl, setImageUrl] = useState('');
   const [images, setImages] = useState<{ id?: string; image_url: string; alt_text: string }[]>(
-    product?.product_images?.map((img) => ({ id: img.id, image_url: img.image_url, alt_text: img.alt_text ?? '' })) ?? []
+    [...(product?.product_images ?? [])]
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((img) => ({ id: img.id, image_url: img.image_url, alt_text: img.alt_text ?? '' }))
   );
+  const [savedProductId, setSavedProductId] = useState(product?.id);
   const [saving, setSaving] = useState(false);
+  const [activeImageUploads, setActiveImageUploads] = useState(0);
   const [error, setError] = useState('');
 
   const update = (key: string, value: unknown) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (activeImageUploads > 0) {
+      setError('Wait for the image upload or URL check to finish before saving.');
+      return;
+    }
     setSaving(true);
     setError('');
 
@@ -172,49 +180,143 @@ function ProductForm({ product, categories, onClose, onSaved }: {
       care_instructions: form.care_instructions || null,
     };
 
-    let productId = product?.id;
+    const productId = savedProductId ?? product?.id;
+    const desiredImages = images
+      .map((image, sort_order) => ({ ...image, sort_order }))
+      .filter((image) => image.image_url);
 
-    if (product) {
-      const { error: updError } = await supabase.from('products').update(payload).eq('id', product.id);
-      if (updError) { setError(updError.message); setSaving(false); return; }
-    } else {
-      const { data, error: insError } = await supabase.from('products').insert(payload).select('id').single();
-      if (insError) { setError(insError.message); setSaving(false); return; }
-      productId = data.id;
-    }
+    try {
+      let confirmedProductId = productId;
+      if (confirmedProductId) {
+        const { data, error: updateError } = await supabase
+          .from('products')
+          .update(payload)
+          .eq('id', confirmedProductId)
+          .select('id')
+          .single();
+        if (updateError) throw updateError;
+        if (data.id !== confirmedProductId) throw new Error('The product update could not be verified.');
+      } else {
+        const { data, error: insertError } = await supabase
+          .from('products')
+          .insert(payload)
+          .select('id')
+          .single();
+        if (insertError) throw insertError;
+        confirmedProductId = data.id;
+        setSavedProductId(data.id);
+      }
+      if (!confirmedProductId) throw new Error('The product record could not be confirmed.');
 
-    // Update images
-    if (productId) {
-      // Delete removed images
-      const existingIds = images.filter((img) => img.id).map((img) => img.id);
-      if (product?.product_images && product.product_images.length > 0) {
-        const removed = product.product_images.filter((img) => !existingIds.includes(img.id));
-        for (const img of removed) {
-          await supabase.from('product_images').delete().eq('id', img.id);
+      const retainedIds = new Set(
+        desiredImages.flatMap((image) => image.id ? [image.id] : [])
+      );
+      const removedIds = (product?.product_images ?? [])
+        .filter((image) => !retainedIds.has(image.id))
+        .map((image) => image.id);
+
+      if (removedIds.length > 0) {
+        const { error: deleteError } = await supabase
+          .from('product_images')
+          .delete()
+          .eq('product_id', confirmedProductId)
+          .in('id', removedIds);
+        if (deleteError) throw deleteError;
+      }
+
+      const existingImages = desiredImages.filter(
+        (image): image is typeof image & { id: string } => Boolean(image.id)
+      );
+      const updateResults = await Promise.all(existingImages.map((image) =>
+        supabase
+          .from('product_images')
+          .update({
+            image_url: image.image_url,
+            alt_text: image.alt_text || null,
+            sort_order: image.sort_order,
+          })
+          .eq('id', image.id)
+          .eq('product_id', confirmedProductId)
+          .select('id,image_url,alt_text,sort_order')
+          .single()
+      ));
+      for (let index = 0; index < updateResults.length; index += 1) {
+        const result = updateResults[index];
+        const expected = existingImages[index];
+        if (result.error) throw result.error;
+        if (
+          result.data.image_url !== expected.image_url ||
+          result.data.sort_order !== expected.sort_order ||
+          (result.data.alt_text ?? '') !== expected.alt_text
+        ) {
+          throw new Error('The saved product image did not match the selected image.');
         }
       }
-      // Insert new images
-      const newImages = images.filter((img) => !img.id && img.image_url);
-      if (newImages.length > 0) {
-        await supabase.from('product_images').insert(
-          newImages.map((img, i) => ({
-            product_id: productId,
-            image_url: img.image_url,
-            alt_text: img.alt_text || null,
-            sort_order: i,
-          }))
-        );
-      }
-    }
 
-    setSaving(false);
-    onSaved();
+      const newImages = desiredImages.filter((image) => !image.id);
+      if (newImages.length > 0) {
+        const { data: savedNewImages, error: existingImagesError } = await supabase
+          .from('product_images')
+          .select('image_url,alt_text,sort_order')
+          .eq('product_id', confirmedProductId)
+          .in('image_url', [...new Set(newImages.map((image) => image.image_url))]);
+        if (existingImagesError) throw existingImagesError;
+        if (!savedNewImages) throw new Error('Could not check for previously saved product images.');
+        const imagesToInsert = newImages.filter((expected) =>
+          !savedNewImages.some((saved) =>
+            saved.image_url === expected.image_url &&
+            saved.sort_order === expected.sort_order &&
+            (saved.alt_text ?? '') === expected.alt_text
+          )
+        );
+        if (imagesToInsert.length > 0) {
+          const { data, error: insertError } = await supabase
+            .from('product_images')
+            .insert(imagesToInsert.map((image) => ({
+              product_id: confirmedProductId,
+              image_url: image.image_url,
+              alt_text: image.alt_text || null,
+              sort_order: image.sort_order,
+            })))
+            .select('id,image_url,alt_text,sort_order');
+          if (insertError) throw insertError;
+          if (data.length !== imagesToInsert.length) {
+            throw new Error('Not all product images were saved. Review the image list and try again.');
+          }
+        }
+      }
+
+      const { data: savedImages, error: verifyError } = await supabase
+        .from('product_images')
+        .select('image_url,alt_text,sort_order')
+        .eq('product_id', confirmedProductId)
+        .order('sort_order');
+      if (verifyError) throw verifyError;
+      if (
+        savedImages.length !== desiredImages.length ||
+        desiredImages.some((expected, index) => {
+          const actual = savedImages[index];
+          return !actual ||
+            actual.image_url !== expected.image_url ||
+            actual.sort_order !== expected.sort_order ||
+            (actual.alt_text ?? '') !== expected.alt_text;
+        })
+      ) {
+        throw new Error('The product image list could not be verified after saving. The changes may be incomplete; please retry.');
+      }
+
+      onSaved();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save the product and its images.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white max-w-2xl w-full max-h-[90vh] overflow-y-auto p-8" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-xl font-medium text-gray-900 mb-6">{product ? 'Edit Product' : 'New Product'}</h2>
+        <h2 className="text-xl font-medium text-gray-900 mb-6">{savedProductId ? 'Edit Product' : 'New Product'}</h2>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <Field label="Name"><input required type="text" value={form.name} onChange={(e) => update('name', e.target.value)} className={inputClass} /></Field>
@@ -255,29 +357,37 @@ function ProductForm({ product, categories, onClose, onSaved }: {
             <p className="text-xs text-gray-500 uppercase tracking-wider mb-2">Images</p>
             <div className="space-y-2">
               {images.map((img, i) => (
-                <div key={i} className="flex gap-2">
-                  <input type="text" value={img.image_url} onChange={(e) => {
-                    const next = [...images]; next[i] = { ...next[i], image_url: e.target.value }; setImages(next);
-                  }} placeholder="Image URL" className={inputClass} />
-                  <button type="button" onClick={() => setImages(images.filter((_, idx) => idx !== i))} className="text-gray-400 hover:text-red-600 px-2">
-                    <Trash2 size={16} />
-                  </button>
+                <div key={i}>
+                  <ImageUploader
+                    value={img.image_url}
+                    compact
+                    label={`Product image ${i + 1}`}
+                    category="product-images"
+                    onUploadingChange={(uploading) => setActiveImageUploads((count) => Math.max(0, count + (uploading ? 1 : -1)))}
+                    onChange={(url) => {
+                      const next = [...images];
+                      next[i] = { ...next[i], image_url: url };
+                      setImages(next);
+                    }}
+                  />
                 </div>
               ))}
-              <div className="flex gap-2">
-                <input type="text" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="Add image URL" className={inputClass} />
-                <button type="button" onClick={() => { if (imageUrl) { setImages([...images, { image_url: imageUrl, alt_text: '' }]); setImageUrl(''); } }} className="bg-gray-100 px-3 text-sm">
-                  <Plus size={16} />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setImages([...images, { image_url: '', alt_text: '' }])}
+                className="inline-flex items-center gap-2 border border-gray-300 px-3 py-2 text-sm hover:border-gray-900"
+              >
+                <Plus size={16} />
+                Add image
+              </button>
             </div>
           </div>
 
           {error && <p className="text-red-600 text-sm">{error}</p>}
 
           <div className="flex gap-3 pt-4">
-            <button type="submit" disabled={saving} className="bg-gray-900 text-white px-6 py-2 text-sm hover:bg-gray-700 transition-colors disabled:opacity-50">
-              {saving ? 'Saving...' : 'Save'}
+            <button type="submit" disabled={saving || activeImageUploads > 0} className="bg-gray-900 text-white px-6 py-2 text-sm hover:bg-gray-700 transition-colors disabled:opacity-50">
+            {saving ? 'Saving...' : activeImageUploads > 0 ? 'Wait for image check...' : 'Save'}
             </button>
             <button type="button" onClick={onClose} className="px-6 py-2 text-sm text-gray-600 hover:text-gray-900">Cancel</button>
           </div>

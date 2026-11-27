@@ -1,3 +1,4 @@
+import { type ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { Layout } from '@/components/Layout';
@@ -31,6 +32,9 @@ import { AdminCustomers } from '@/pages/admin/AdminCustomers';
 import { AdminSettings } from '@/pages/admin/AdminSettings';
 import { AdminContact } from '@/pages/admin/AdminContact';
 import { AdminPolicies } from '@/pages/admin/AdminPolicies';
+import { AdminImageManagement } from '@/pages/admin/AdminImageManagement';
+import { AdminThemeManagement } from '@/pages/admin/AdminThemeManagement';
+import { useSiteSettings } from '@/contexts/SiteSettingsContext';
 
 function AnimatedRoutes() {
   const location = useLocation();
@@ -48,6 +52,8 @@ function AnimatedRoutes() {
           <Route path="/admin/orders" element={<ProtectedRoute requireAdmin><AdminLayout><AdminOrders /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/customers" element={<ProtectedRoute requireAdmin><AdminLayout><AdminCustomers /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/settings" element={<ProtectedRoute requireAdmin><AdminLayout><AdminSettings /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/images" element={<ProtectedRoute requireAdmin><AdminLayout><AdminImageManagement /></AdminLayout></ProtectedRoute>} />
+          <Route path="/admin/theme" element={<ProtectedRoute requireAdmin><AdminLayout><AdminThemeManagement /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/contact" element={<ProtectedRoute requireAdmin><AdminLayout><AdminContact /></AdminLayout></ProtectedRoute>} />
           <Route path="/admin/policies" element={<ProtectedRoute requireAdmin><AdminLayout><AdminPolicies /></AdminLayout></ProtectedRoute>} />
         </Routes>
@@ -90,10 +96,41 @@ function AnimatedRoutes() {
   );
 }
 
+function SettingsGate({ children }: { children: ReactNode }) {
+  const { initialized, loading, error, refresh } = useSiteSettings();
+
+  if (initialized) return children;
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-background px-6 text-primary">
+      <div className="max-w-md text-center" role={error ? 'alert' : 'status'} aria-live="polite">
+        <p className="label-sm text-muted">
+          {error ? 'WE COULD NOT LOAD THE SAVED WEBSITE SETTINGS' : 'PREPARING YOUR EXPERIENCE'}
+        </p>
+        <p className="mt-4 font-serif text-2xl text-heading">
+          {loading ? 'Loading House of Yahara…' : error}
+        </p>
+        {!loading && (
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            disabled={loading}
+            className="mt-6 border border-border px-5 py-2 text-sm"
+          >
+            {loading ? 'Retrying…' : 'Retry'}
+          </button>
+        )}
+      </div>
+    </main>
+  );
+}
+
 function App() {
   return (
     <BrowserRouter>
-      <AnimatedRoutes />
+      <SettingsGate>
+        <AnimatedRoutes />
+      </SettingsGate>
     </BrowserRouter>
   );
 }

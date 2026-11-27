@@ -6,6 +6,7 @@ import { useSiteSettings } from '@/contexts/SiteSettingsContext';
 import { useCart } from '@/contexts/CartContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/utils/format';
+import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 
 const NAV_LINKS = [
   { label: 'HOME', path: '/' },
@@ -66,7 +67,7 @@ export function Navbar() {
         className={cn(
           'fixed top-0 left-0 right-0 z-50 transition-all duration-500',
           scrolled
-            ? 'bg-soft-white/90 backdrop-blur-md border-b border-border/20 py-3'
+            ? 'bg-navigation/90 backdrop-blur-md border-b border-border/20 py-3'
             : 'bg-transparent py-5'
         )}
       >
@@ -124,6 +125,7 @@ export function Navbar() {
               </Link>
             ))}
             <div className={cn('h-4 w-px', isDark ? 'bg-foreground/30' : 'bg-primary/20')} />
+            <ThemeSwitcher className={isDark ? 'text-foreground' : 'text-primary'} />
             <button
               onClick={() => setSearchOpen(true)}
               className={cn('transition-colors', isDark ? 'text-foreground' : 'text-primary')}
@@ -231,13 +233,16 @@ export function Navbar() {
               <span className="font-serif text-lg tracking-ultra-wide text-foreground">
                 {settings.brand.logoText || settings.brand.name}
               </span>
-              <button
-                onClick={() => setMobileOpen(false)}
-                className="text-foreground"
-                aria-label="Close menu"
-              >
-                <X size={24} strokeWidth={1.5} />
-              </button>
+              <div className="flex items-center gap-3">
+                <ThemeSwitcher className="text-foreground" />
+                <button
+                  onClick={() => setMobileOpen(false)}
+                  className="text-foreground"
+                  aria-label="Close menu"
+                >
+                  <X size={24} strokeWidth={1.5} />
+                </button>
+              </div>
             </div>
             <div className="flex flex-col items-center justify-center mt-20 gap-2">
               {NAV_LINKS.map((link, i) => (

@@ -3,6 +3,7 @@ import { Plus, Edit2, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { slugify } from '@/utils/format';
 import type { Category } from '@/types';
+import { ImageUploader } from '@/components/ImageUploader';
 
 export function AdminCategories() {
   const [categories, setCategories] = useState<Category[]>([]);
@@ -92,11 +93,17 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
     image_url: category?.image_url ?? '',
     is_active: category?.is_active ?? true,
   });
+  const [savedCategoryId, setSavedCategoryId] = useState(category?.id);
   const [saving, setSaving] = useState(false);
+  const [activeImageUploads, setActiveImageUploads] = useState(0);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (activeImageUploads > 0) {
+      setError('Wait for the image upload or URL check to finish before saving.');
+      return;
+    }
     setSaving(true);
     setError('');
     const payload = {
@@ -106,30 +113,46 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
       image_url: form.image_url || null,
       is_active: form.is_active,
     };
-    let result;
-    if (category) {
-      result = await supabase.from('categories').update(payload).eq('id', category.id);
-    } else {
-      result = await supabase.from('categories').insert(payload);
+    try {
+      const categoryId = savedCategoryId ?? category?.id;
+      const result = categoryId
+        ? await supabase.from('categories').update(payload).eq('id', categoryId).select('id,image_url').single()
+        : await supabase.from('categories').insert(payload).select('id,image_url').single();
+      if (result.error) throw result.error;
+      if (categoryId && result.data.id !== categoryId) {
+        throw new Error('The category update could not be verified.');
+      }
+      setSavedCategoryId(result.data.id);
+      if (result.data.image_url !== payload.image_url) {
+        throw new Error('The saved category image did not match the selected image.');
+      }
+      onSaved();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save this category.');
+    } finally {
+      setSaving(false);
     }
-    if (result.error) { setError(result.error.message); setSaving(false); return; }
-    setSaving(false);
-    onSaved();
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white max-w-md w-full p-8" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-xl font-medium text-gray-900 mb-6">{category ? 'Edit Category' : 'New Category'}</h2>
+        <h2 className="text-xl font-medium text-gray-900 mb-6">{savedCategoryId ? 'Edit Category' : 'New Category'}</h2>
         <form onSubmit={handleSubmit} className="space-y-4">
           <input required type="text" placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-900" />
           <input type="text" placeholder="Slug (auto)" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-900" />
           <textarea placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-900" />
-          <input type="text" placeholder="Image URL" value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-900" />
+          <ImageUploader
+            value={form.image_url}
+            onChange={(url) => setForm({ ...form, image_url: url })}
+            label="Category image"
+            category="category-images"
+            onUploadingChange={(uploading) => setActiveImageUploads((count) => Math.max(0, count + (uploading ? 1 : -1)))}
+          />
           <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Active</label>
           {error && <p className="text-red-600 text-sm">{error}</p>}
           <div className="flex gap-3 pt-2">
-            <button type="submit" disabled={saving} className="bg-gray-900 text-white px-6 py-2 text-sm hover:bg-gray-700 disabled:opacity-50">{saving ? 'Saving...' : 'Save'}</button>
+            <button type="submit" disabled={saving || activeImageUploads > 0} className="bg-gray-900 text-white px-6 py-2 text-sm hover:bg-gray-700 disabled:opacity-50">{saving ? 'Saving...' : activeImageUploads > 0 ? 'Wait for image check...' : 'Save'}</button>
             <button type="button" onClick={onClose} className="px-6 py-2 text-sm text-gray-600">Cancel</button>
           </div>
         </form>

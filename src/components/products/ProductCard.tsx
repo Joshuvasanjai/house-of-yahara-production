@@ -21,6 +21,7 @@ export function ProductCard({ product, className, index = 0 }: ProductCardProps)
   const secondaryImage = getSecondaryImage(product);
   const wishlisted = isWishlisted(product.id);
   const [hovering, setHovering] = useState(false);
+  const [imageError, setImageError] = useState(false);
 
   const handleAddToCart = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -48,18 +49,27 @@ export function ProductCard({ product, className, index = 0 }: ProductCardProps)
           onMouseEnter={() => setHovering(true)}
           onMouseLeave={() => setHovering(false)}
         >
-          {primaryImage && (
+          {primaryImage && !imageError ? (
             <img
               src={primaryImage}
               alt={product.name}
-              loading="lazy"
+              width={800}
+              height={1067}
+              loading={index < 2 ? 'eager' : 'lazy'}
+              fetchPriority={index === 0 ? 'high' : 'auto'}
+              decoding="async"
+              onError={() => setImageError(true)}
               className={cn(
                 'absolute inset-0 w-full h-full object-cover transition-all duration-700',
                 hovering && secondaryImage ? 'opacity-0 scale-105' : 'opacity-100 scale-100 group-hover:scale-105'
               )}
             />
-          )}
-          {secondaryImage && (
+          ) : primaryImage ? (
+            <div role="img" aria-label={`${product.name} image unavailable`} className="absolute inset-0 flex items-center justify-center bg-background text-sm text-muted">
+              Image unavailable
+            </div>
+          ) : null}
+          {secondaryImage && !imageError && (
             <img
               src={secondaryImage}
               alt={product.name}

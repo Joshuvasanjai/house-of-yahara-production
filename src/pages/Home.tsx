@@ -6,6 +6,7 @@ import { FeaturedProducts } from '@/components/editorial/FeaturedProducts';
 import { CategoryExperience } from '@/components/editorial/CategoryExperience';
 import { Philosophy } from '@/components/editorial/Philosophy';
 import { Newsletter } from '@/components/editorial/Newsletter';
+import { PromotionalBanner } from '@/components/editorial/PromotionalBanner';
 
 export function Home() {
   return (
@@ -17,6 +18,7 @@ export function Home() {
       <FeaturedProducts />
       <CategoryExperience />
       <Philosophy />
+      <PromotionalBanner />
       <Newsletter />
     </>
   );

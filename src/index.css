@@ -9,7 +9,15 @@
   --color-background-dark: #111111;
   --color-foreground: #F5F1E8;
   --color-primary: #111111;
+  --color-primary-background: #111111;
   --color-secondary: #202020;
+  --color-card: #FFFFFF;
+  --color-heading: #151411;
+  --color-button: #171614;
+  --color-button-text: #FAFAF8;
+  --color-navigation: #FAFAF8;
+  --color-footer: #171614;
+  --color-footer-text: #FAFAF8;
   --color-accent: #D8CBB8;
   --color-muted: #77736C;
   --color-border: #A99B89;
@@ -35,12 +43,18 @@
     font-weight: 300;
     line-height: 1.6;
     overflow-x: hidden;
+    transition: none;
+  }
+
+  html[data-theme-ready="true"] body {
+    transition: background-color 300ms ease, color 300ms ease;
   }
 
   h1, h2, h3, h4, h5, h6 {
     font-family: 'Cormorant Garamond', Georgia, serif;
     font-weight: 300;
     line-height: 1.2;
+    color: var(--color-heading);
   }
 
   a {
@@ -80,29 +94,30 @@
     letter-spacing: 0.2em;
     font-weight: 400;
     padding: 1rem 2.5rem;
-    border: 1px solid currentColor;
+    color: var(--color-button);
+    border: 1px solid var(--color-button);
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     background: transparent;
   }
 
   .btn-lux:hover {
-    background: currentColor;
+    background: var(--color-button);
   }
 
   .btn-lux:hover span,
   .btn-lux:hover {
-    color: var(--color-background);
+    color: var(--color-button-text);
   }
 
   .btn-lux-dark {
     @apply btn-lux;
-    color: var(--color-foreground);
-    border-color: var(--color-foreground);
+    color: var(--color-button-text);
+    border-color: var(--color-button-text);
   }
 
   .btn-lux-dark:hover {
-    background: var(--color-foreground);
-    color: var(--color-primary);
+    background: var(--color-button-text);
+    color: var(--color-button);
   }
 
   .link-underline {
@@ -123,6 +138,15 @@
 
   .link-underline:hover::after {
     width: 100%;
+  }
+
+  .bg-footer h1,
+  .bg-footer h2,
+  .bg-footer h3,
+  .bg-footer h4,
+  .bg-footer h5,
+  .bg-footer h6 {
+    color: var(--color-footer-text);
   }
 }
 

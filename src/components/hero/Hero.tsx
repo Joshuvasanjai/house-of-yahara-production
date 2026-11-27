@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import { ArrowDown } from 'lucide-react';
 import { useSiteSettings } from '@/contexts/SiteSettingsContext';
-import { scaleIn, fadeUp, staggerContainer, lineReveal } from '@/animations/variants';
+import { scaleIn, staggerContainer, lineReveal } from '@/animations/variants';
 
 export function Hero() {
-  const { settings } = useSiteSettings();
+  const { settings, heroImageAvailable } = useSiteSettings();
   const { scrollY } = useScroll();
   const imageScale = useTransform(scrollY, [0, 500], [1.1, 1.25]);
   const textY = useTransform(scrollY, [0, 400], [0, 80]);
@@ -30,14 +29,24 @@ export function Hero() {
             playsInline
             className="w-full h-full object-cover"
           />
-        ) : (
+        ) : heroImageAvailable ? (
           <motion.img
             src={settings.hero.image}
             alt=""
+            width={2400}
+            height={1500}
+            loading="eager"
+            decoding="async"
             initial="hidden"
             animate="visible"
             variants={scaleIn}
             className="w-full h-full object-cover"
+          />
+        ) : (
+          <div
+            role="img"
+            aria-label="Hero background image unavailable"
+            className="h-full w-full bg-primary"
           />
         )}
       </motion.div>

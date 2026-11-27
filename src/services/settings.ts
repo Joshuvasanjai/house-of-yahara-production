@@ -13,11 +13,17 @@ export async function fetchSettings(): Promise<SiteSettings | null> {
 }
 
 export async function saveSettings(settings: SiteSettings): Promise<{ error: string | null }> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('website_settings')
-    .upsert({ id: 1, settings: settings as unknown as Record<string, unknown> });
+    .upsert({ id: 1, settings: settings as unknown as Record<string, unknown> })
+    .select('id,settings')
+    .single();
 
-  return { error: error?.message ?? null };
+  if (error) return { error: error.message };
+  if (data.id !== 1 || !data.settings) {
+    return { error: 'The website settings update could not be verified.' };
+  }
+  return { error: null };
 }
 
 export async function fetchPolicies(): Promise<Policy[]> {
