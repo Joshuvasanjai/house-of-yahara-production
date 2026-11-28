@@ -10,6 +10,7 @@ type ImageUploaderProps = {
   compact?: boolean;
   category?: ImageCategory;
   onUploadingChange?: (uploading: boolean) => void;
+  onUploadComplete?: (url: string) => Promise<void>;
 };
 
 export function ImageUploader({
@@ -19,13 +20,14 @@ export function ImageUploader({
   compact = false,
   category = 'other-website',
   onUploadingChange,
+  onUploadComplete,
 }: ImageUploaderProps) {
   const { isAdmin } = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
   const [urlDraft, setUrlDraft] = useState('');
   const [uploading, setUploading] = useState(false);
   const [validatingUrl, setValidatingUrl] = useState(false);
-  const [uploadStatus, setUploadStatus] = useState<'optimizing' | 'uploading'>('optimizing');
+  const [uploadStatus, setUploadStatus] = useState<'optimizing' | 'uploading' | 'saving'>('optimizing');
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState('');
   const [progress, setProgress] = useState(0);
@@ -52,11 +54,15 @@ export function ImageUploader({
     onUploadingChange?.(true);
     try {
       const uploaded = await uploadWebsiteImage(file, category, setProgress, undefined, setUploadStatus);
+      if (onUploadComplete) {
+        setUploadStatus('saving');
+        await onUploadComplete(uploaded.url);
+      }
       onChange(uploaded.url);
       setSizeInfo(
         `${(uploaded.originalSize / 1024 / 1024).toFixed(2)} MB → ${(uploaded.optimizedSize / 1024 / 1024).toFixed(2)} MB`
       );
-      setPreviewUrl(uploaded.url);
+      setPreviewUrl('');
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : 'The image could not be uploaded.');
       setPreviewUrl('');
@@ -167,7 +173,13 @@ export function ImageUploader({
         {uploading && (
           <div className="mt-3" aria-live="polite">
             <div className="mb-1 flex justify-between text-xs text-gray-500">
-              <span>{uploadStatus === 'optimizing' ? 'Optimizing image' : 'Uploading image'}</span>
+              <span>
+                {uploadStatus === 'optimizing'
+                  ? 'Optimizing image'
+                  : uploadStatus === 'saving'
+                    ? 'Saving website settings'
+                    : 'Uploading image'}
+              </span>
               <span>{progress}%</span>
             </div>
             <progress
@@ -179,7 +191,8 @@ export function ImageUploader({
         )}
         {sizeInfo && (
           <p className="mt-2 text-xs text-gray-500" role="status">
-            Uploaded and optimized: {sizeInfo}. Save this form to publish the change.
+            Uploaded and optimized: {sizeInfo}.
+            {onUploadComplete ? ' Website settings saved.' : ' Save this form to publish the change.'}
           </p>
         )}
 

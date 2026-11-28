@@ -233,6 +233,7 @@ export type SiteSettings = {
     phone: string;
     address: string;
     hours: string;
+    heroImage: string;
   };
 
   social: {

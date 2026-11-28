@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { SlidersHorizontal, X, Check } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { fetchProducts, fetchCategories } from '@/services/products';
 import { ProductCard } from '@/components/products/ProductCard';
 import type { Product, Category } from '@/types';
@@ -264,3 +264,13 @@ export function Shop() {
     </div>
   );
 }
+
+
+
+
+
+
+
+
+
+

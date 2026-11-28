@@ -76,11 +76,7 @@ export function Checkout() {
     setError('');
 
     const { order, error: orderError } = await createOrder({
-      userId: user.id,
       lines,
-      subtotal,
-      shippingCost,
-      total,
       shippingAddress: {
         address: form.address,
         city: form.city,

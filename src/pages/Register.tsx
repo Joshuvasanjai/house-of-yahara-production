@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSiteSettings } from '@/contexts/SiteSettingsContext';
@@ -7,7 +7,6 @@ import { useSiteSettings } from '@/contexts/SiteSettingsContext';
 export function Register() {
   const { signUp, signInWithGoogle } = useAuth();
   const { settings } = useSiteSettings();
-  const navigate = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

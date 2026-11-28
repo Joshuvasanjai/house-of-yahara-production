@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Mail, Phone, MapPin, Clock, Send } from 'lucide-react';
+import { Mail, Phone, MapPin, Clock, Send, MessageCircle } from 'lucide-react';
 import { useSiteSettings } from '@/contexts/SiteSettingsContext';
 import { submitContact } from '@/services/contact';
 
@@ -9,6 +9,7 @@ export function Contact() {
   const [form, setForm] = useState({ name: '', email: '', phone: '', subject: '', message: '' });
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
+  const whatsappPhone = settings.contact.phone.replace(/\D/g, '');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +38,7 @@ export function Contact() {
           className="absolute inset-0"
         >
           <img
-            src="https://images.pexels.com/photos/23916869/pexels-photo-23916869.png?auto=compress&cs=tinysrgb&w=1920"
+            src={settings.contact.heroImage || 'https://images.pexels.com/photos/23916869/pexels-photo-23916869.png?auto=compress&cs=tinysrgb&w=1920'}
             alt=""
             className="w-full h-full object-cover opacity-40"
           />
@@ -163,11 +164,27 @@ export function Contact() {
                   <Phone size={20} strokeWidth={1.5} className="text-muted flex-shrink-0 mt-1" />
                   <div>
                     <p className="label-sm text-muted mb-1">PHONE</p>
-                    <a href={`tel:${settings.contact.phone}`} className="text-primary text-sm hover:text-muted transition-colors">
+                    <a href={`tel:${settings.contact.phone.replace(/[^\d+]/g, '')}`} className="text-primary text-sm hover:text-muted transition-colors">
                       {settings.contact.phone}
                     </a>
                   </div>
                 </div>
+                {whatsappPhone.length >= 8 && whatsappPhone.length <= 15 && (
+                  <div className="flex items-start gap-4">
+                    <MessageCircle size={20} strokeWidth={1.5} className="text-muted flex-shrink-0 mt-1" />
+                    <div>
+                      <p className="label-sm text-muted mb-1">WHATSAPP</p>
+                      <a
+                        href={`https://wa.me/${whatsappPhone}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-primary text-sm hover:text-muted transition-colors"
+                      >
+                        Message us on WhatsApp
+                      </a>
+                    </div>
+                  </div>
+                )}
                 <div className="flex items-start gap-4">
                   <MapPin size={20} strokeWidth={1.5} className="text-muted flex-shrink-0 mt-1" />
                   <div>

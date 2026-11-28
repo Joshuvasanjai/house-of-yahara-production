@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import type { Collection, CollectionItem, Product } from '@/types';
+import type { Collection, Product } from '@/types';
 
 export async function fetchCollections(): Promise<Collection[]> {
   const { data, error } = await supabase

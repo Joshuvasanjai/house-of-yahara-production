@@ -11,7 +11,7 @@ import { supabase } from '@/lib/supabase';
 import type { SiteSettings } from '@/types';
 import { DEFAULT_THEME_MANAGEMENT } from '@/lib/themeConfig';
 
-const DEFAULT_SETTINGS: SiteSettings = {
+export const DEFAULT_SETTINGS: SiteSettings = {
   brand: {
     name: 'HOUSE OF YAHARA',
     tagline: 'Curated Spaces. Timeless Living.',
@@ -107,6 +107,7 @@ const DEFAULT_SETTINGS: SiteSettings = {
     phone: '+91 98765 43210',
     address: 'No. 42, Lavelle Road, Bengaluru, Karnataka 560001',
     hours: 'Monday – Saturday · 10:00 – 19:00',
+    heroImage: '',
   },
 
   social: {

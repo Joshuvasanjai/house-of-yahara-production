@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Instagram, Facebook } from 'lucide-react';
+import { Instagram, Facebook, MessageCircle } from 'lucide-react';
 import { useSiteSettings } from '@/contexts/SiteSettingsContext';
 import { useState } from 'react';
 import { subscribeNewsletter } from '@/services/contact';
@@ -9,6 +9,7 @@ export function Footer() {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
+  const whatsappPhone = settings.contact.phone.replace(/\D/g, '');
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,7 +102,11 @@ export function Footer() {
             <h4 className="label-sm text-foreground/40 mb-4">CONNECT</h4>
             <ul className="space-y-3 mb-6">
               <li className="text-sm text-foreground/70">{settings.contact.email}</li>
-              <li className="text-sm text-foreground/70">{settings.contact.phone}</li>
+              <li className="text-sm text-foreground/70">
+                <a href={`tel:${settings.contact.phone.replace(/[^\d+]/g, '')}`}>
+                  {settings.contact.phone}
+                </a>
+              </li>
             </ul>
             <div className="flex gap-4">
               {settings.social.instagram && (
@@ -114,7 +119,26 @@ export function Footer() {
                   <Facebook size={18} strokeWidth={1.5} />
                 </a>
               )}
+              {whatsappPhone.length >= 8 && whatsappPhone.length <= 15 && (
+                <a
+                  href={`https://wa.me/${whatsappPhone}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-foreground/60 hover:text-foreground transition-colors"
+                  aria-label="WhatsApp"
+                >
+                  <MessageCircle size={18} strokeWidth={1.5} />
+                </a>
+              )}
             </div>
+            <Link to="/" aria-label="House of Yahara home" className="inline-flex mt-5">
+              <img
+                src={settings.brand.favicon || '/favicon.svg'}
+                alt="House of Yahara"
+                className="h-10 w-10 object-contain"
+                loading="lazy"
+              />
+            </Link>
           </div>
         </div>
 

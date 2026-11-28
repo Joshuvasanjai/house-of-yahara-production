@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Mail, Trash2, Eye } from 'lucide-react';
 import { fetchContactSubmissions, updateContactSubmissionStatus } from '@/services/contact';
 import type { ContactSubmission } from '@/types';
 

@@ -4,58 +4,43 @@ import type { Order, OrderItem, Product } from '@/types';
 type CartLine = { product: Product; quantity: number };
 
 export async function createOrder(params: {
-  userId: string;
   lines: CartLine[];
-  subtotal: number;
-  shippingCost: number;
-  total: number;
   shippingAddress: Record<string, string>;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
   notes?: string;
 }): Promise<{ order: Order | null; error: string | null }> {
-  const { data: orderData, error: orderError } = await supabase
-    .from('orders')
-    .insert({
-      user_id: params.userId,
-      subtotal: params.subtotal,
-      shipping_cost: params.shippingCost,
-      total: params.total,
-      shipping_address: params.shippingAddress,
-      customer_email: params.customerEmail,
-      customer_name: params.customerName,
-      customer_phone: params.customerPhone,
-      notes: params.notes ?? null,
-    })
-    .select('*')
-    .single();
+  const { data, error } = await supabase.rpc('place_order', {
+    p_lines: params.lines.map((line) => ({
+      product_id: line.product.id,
+      quantity: line.quantity,
+    })),
+    p_shipping_address: params.shippingAddress,
+    p_customer_email: params.customerEmail,
+    p_customer_name: params.customerName,
+    p_customer_phone: params.customerPhone,
+    p_notes: params.notes ?? null,
+  });
 
-  if (orderError) {
-    return { order: null, error: orderError.message };
+  if (error) {
+    return { order: null, error: error.message };
   }
 
-  const order = orderData as unknown as Order;
-
-  const orderItems = params.lines.map((line) => ({
-    order_id: order.id,
-    product_id: line.product.id,
-    product_name: line.product.name,
-    product_image:
-      line.product.product_images?.[0]?.image_url ?? null,
-    price: line.product.price,
-    quantity: line.quantity,
-  }));
-
-  const { error: itemsError } = await supabase.from('order_items').insert(orderItems);
-  if (itemsError) {
-    return { order: null, error: itemsError.message };
+  if (
+    typeof data !== 'object' ||
+    data === null ||
+    Array.isArray(data) ||
+    typeof data.id !== 'string' ||
+    typeof data.order_number !== 'string'
+  ) {
+    return {
+      order: null,
+      error: 'The order was created, but its confirmation could not be loaded.',
+    };
   }
 
-  // Clear cart
-  await supabase.from('cart_items').delete().eq('user_id', params.userId);
-
-  return { order, error: null };
+  return { order: data as Order, error: null };
 }
 
 export async function fetchUserOrders(userId: string): Promise<Order[]> {
